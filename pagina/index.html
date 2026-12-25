@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Momentos</title>
+<style>
+  :root { --bg:#111110; --panel:#1b1b19; --ink:#efede7; --mute:#9b988f; --line:#2f2d29; --acc:#f5b82e; --good:#4ade80; --bad:#f87171; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 "Segoe UI", system-ui, sans-serif }
+  header { position:sticky; top:0; z-index:5; background:#111110ee; backdrop-filter:blur(6px); border-bottom:1px solid var(--line); padding:14px 24px; display:flex; gap:16px; align-items:center; flex-wrap:wrap }
+  h1 { font-size:19px; margin:0 } .sub { color:var(--mute); font-size:13px }
+  .sp { flex:1 }
+  button { font:inherit; font-size:13.5px; padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer }
+  button:hover { border-color:var(--mute) } button.pri { background:var(--acc); border-color:var(--acc); color:#1a1300; font-weight:600 }
+  main { max-width:1280px; margin:0 auto; padding:10px 24px 80px }
+  section { margin-top:28px }
+  h2 { font-size:17px; margin:0 0 2px } .meta { color:var(--mute); font-size:13px; margin-bottom:12px }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:14px }
+  .clip { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden }
+  .clip.good { border-color:var(--good) } .clip.bad { opacity:.45 }
+  .clip.playing { outline:2px solid var(--acc) }
+  .clip video { width:100%; display:block; background:#000; aspect-ratio:16/9 }
+  .row { display:flex; align-items:center; gap:8px; padding:8px 10px }
+  .row .t { flex:1; font-size:13px; color:var(--mute) } .row .t b { color:var(--ink); font-weight:600 }
+  .vote { padding:4px 10px; font-size:15px }
+  .vote[aria-pressed=true][data-v=good] { background:var(--good); border-color:var(--good) }
+  .vote[aria-pressed=true][data-v=bad] { background:var(--bad); border-color:var(--bad) }
+  .empty { color:var(--mute); padding:14px 0 }
+  .tip { color:var(--mute); font-size:13px; margin-top:16px }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Momentos</h1><div class="sub">Marca 👍 los que valen la pena y 👎 los que no.</div></div>
+  <span class="sp"></span>
+  <span class="sub" id="tally"></span>
+  <button id="marathon" class="pri">▶ Ver todos seguidos</button>
+  <button id="save">Guardar votos</button>
+</header>
+<main id="app"></main>
+<script src="momentos-datos.js"></script>
+<script>
+const DATA = window.MOMENTOS || [];
+const KEY = "momentos-" + (window.RONDA || "v1"), st = JSON.parse(localStorage.getItem(KEY) || '{"votes":{}}');
+const save = () => localStorage.setItem(KEY, JSON.stringify(st));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+
+document.getElementById("app").innerHTML = DATA.map((v, vi) => `
+  <section>
+    <h2>${esc(v.nombre)}</h2>
+    <div class="meta">${v.minutos} min · ${v.gb} GB · pistas con sonido: ${v.pistasConAudio.join(", ")} · ${v.clips.length} momentos</div>
+    ${v.clips.length ? `<div class="grid">${v.clips.map((c, ci) => { const id = v.nombre + "#" + c.segundo; const vt = st.votes[id];
+      return `<div class="clip ${vt || ""}" data-id="${esc(id)}">
+        <video controls preload="metadata" src="${encodeURI(c.archivo)}#t=0.5"></video>
+        <div class="row"><div class="t"><b>Momento ${ci + 1}</b> · minuto ${c.minuto}</div>
+          <button class="vote" data-v="good" aria-pressed="${vt === "good"}">👍</button>
+          <button class="vote" data-v="bad" aria-pressed="${vt === "bad"}">👎</button></div></div>` }).join("")}</div>`
+    : `<div class="empty">No encontré momentos en este video.</div>`}
+  </section>`).join("") + `<p class="tip">Atajos en "Ver todos seguidos": <b>↑</b> 👍 · <b>↓</b> 👎 · <b>→</b> siguiente · <b>Esc</b> salir</p>`;
+
+function tally() {
+  const all = document.querySelectorAll(".clip").length, v = Object.values(st.votes);
+  document.getElementById("tally").textContent = `${v.filter(x => x === "good").length} 👍 · ${v.filter(x => x === "bad").length} 👎 · ${all - v.length} sin ver`;
+}
+function vote(card, val) {
+  const id = card.dataset.id; st.votes[id] = st.votes[id] === val ? undefined : val; if (!st.votes[id]) delete st.votes[id]; save();
+  card.classList.remove("good", "bad"); if (st.votes[id]) card.classList.add(st.votes[id]);
+  card.querySelectorAll(".vote").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === st.votes[id])); tally();
+}
+document.addEventListener("click", e => { const b = e.target.closest(".vote"); if (b) vote(b.closest(".clip"), b.dataset.v) });
+
+// modo maratón: reproduce uno tras otro
+let queue = [], qi = -1;
+function playAt(i) {
+  document.querySelectorAll("video").forEach(v => v.pause()); document.querySelectorAll(".clip.playing").forEach(c => c.classList.remove("playing"));
+  qi = i; if (i < 0 || i >= queue.length) { qi = -1; return }
+  const card = queue[i], vid = card.querySelector("video"); card.classList.add("playing");
+  card.scrollIntoView({ behavior: "smooth", block: "center" }); vid.currentTime = 0; vid.play(); vid.onended = () => playAt(qi + 1);
+}
+document.getElementById("marathon").onclick = () => { queue = [...document.querySelectorAll(".clip")].filter(c => !st.votes[c.dataset.id]); if (!queue.length) queue = [...document.querySelectorAll(".clip")]; playAt(0) };
+document.addEventListener("keydown", e => {
+  if (qi < 0) return; const card = queue[qi];
+  if (e.key === "ArrowUp") { e.preventDefault(); if (st.votes[card.dataset.id] !== "good") vote(card, "good"); playAt(qi + 1) }
+  if (e.key === "ArrowDown") { e.preventDefault(); if (st.votes[card.dataset.id] !== "bad") vote(card, "bad"); playAt(qi + 1) }
+  if (e.key === "ArrowRight") { e.preventDefault(); playAt(qi + 1) }
+  if (e.key === "Escape") playAt(-1);
+});
+
+// votos.json: lo que lee evaluar.py para medir qué señal separa mejor los buenos de los malos
+document.getElementById("save").onclick = () => {
+  const votos = Object.fromEntries(DATA.map(v => {
+    const nums = val => v.clips.map((c, ci) => st.votes[v.nombre + "#" + c.segundo] === val ? ci + 1 : 0).filter(Boolean);
+    return [v.nombre, { buenos: nums("good"), malos: nums("bad") }];
+  }));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(votos, null, 1)], { type: "application/json" }));
+  a.download = "votos.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+tally();
+</script>
+</body>
+</html>
