@@ -1,0 +1,5 @@
+# Only for analizar.py and calificar.py
+# On Windows with an NVIDIA GPU, install torch from https://download.pytorch.org/whl/cu128
+torch==2.11.0
+transformers==5.24.1
+accelerate==1.16.0
