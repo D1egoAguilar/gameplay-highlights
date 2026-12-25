@@ -1,4 +1,4 @@
-# Momentos
+# Gameplay Highlights
 
 Finds the best moments in long gameplay recordings and cuts them into short clips. Everything runs on your own computer and the original videos are never modified.
 
